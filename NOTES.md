@@ -8,7 +8,7 @@
 Дані бери Покемони.
 Документація API: https://pokeapi.co/v2
 Стек: Vite, React, TypeScript, React Compiler, ES Lint чи Oxlint на твій вибір. Стилізувати Tailwind CSS. Палітру обери самостійно або запропонуй мені варіанти. Спочатку створи каркас проєкту і підготуй його для роботи. Окрім файлів каркасу мені нічого непотрібно.
-Готово, коли dev сервер запускається, відкривається сторінка з назвою застосунку, на сторінці є 20 карток із картинкою, назвою, коротким описом. Поки дані завантажуються, видно індикатор, при помилці завантаження - виведено  текст з повідомленням про це.
+Готово, коли dev сервер запускається, відкривається сторінка з назвою застосунку, на сторінці є 20 карток із картинкою, назвою, коротким описом. Поки дані завантажуються, видно індикатор, при помилці завантаження - виведено текст з повідомленням про це.
 Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
 Якщо в консолі є помилки, наведи їх.
 Перед планом спитай мене про все, що незрозуміло.
@@ -27,7 +27,7 @@
 
 ##### Context
 
-The repo `cloud-pokemons` has only `NOTES.md` and one commit.
+The repo `claude-pokemons` has only `NOTES.md` and one commit.
 The user wants a project scaffold with one page: a catalog of 20 Pokémon cards (image, name, short info).
 Data source: PokeAPI (https://pokeapi.co/api/v2, docs https://pokeapi.co/docs/v2).
 UI text: English. Palette: light, red accent.
@@ -48,7 +48,7 @@ Only scaffold files plus the minimal code for this page. No tests, router, state
 1. **Scaffold.**
    `npm create vite@9.4.0 <scratchpad>/app -- --template react-compiler-ts --no-interactive --no-immediate`
    Copy all generated files (with `.gitignore`, `.oxlintrc.json`) into the project root. Do not touch `NOTES.md` and `.git`.
-   Set `"name": "cloud-pokemons"` in `package.json`. Run `npm install`.
+   Set `"name": "claude-pokemons"` in `package.json`. Run `npm install`.
 
 2. **Linter: Oxlint** (template default, fast, already configured with `react/rules-of-hooks`). Keep `.oxlintrc.json` as is.
 
