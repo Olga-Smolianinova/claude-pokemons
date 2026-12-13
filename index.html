@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/claude-pokemons/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pokemon catalog</title>
+    <script>
+      ;(function () {
+        var isDark
+        try {
+          var saved = localStorage.getItem('theme')
+          if (saved === 'dark' || saved === 'light') isDark = saved === 'dark'
+        } catch (e) {}
+        if (isDark === undefined) {
+          isDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+        }
+        document.documentElement.classList.toggle('dark', isDark)
+      })()
+    </script>
+    <script type="module" crossorigin src="/claude-pokemons/assets/index-DB9UU_DQ.js"></script>
+    <link rel="stylesheet" crossorigin href="/claude-pokemons/assets/index-I_4tEpOn.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
