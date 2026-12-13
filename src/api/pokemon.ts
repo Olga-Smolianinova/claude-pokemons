@@ -12,8 +12,6 @@ function requireEnv(name: keyof ImportMetaEnv): string {
   return value.trim();
 }
 
-// Read inside the fetch call, so a missing variable shows the error state
-// instead of crashing the app on import.
 function getConfig(): PokemonApiConfig {
   const pageSize = Number(requireEnv('VITE_PAGE_SIZE'));
   if (!Number.isInteger(pageSize) || pageSize <= 0) {
@@ -35,7 +33,6 @@ interface PokemonListResponse {
   results: { name: string; url: string }[];
 }
 
-// The list item URL ends with the Pokémon ID, e.g. ".../pokemon/25/".
 function getIdFromUrl(url: string): string {
   const id = url.split('/').filter(Boolean).at(-1);
   if (!id) throw new Error(`Unexpected Pokémon URL: ${url}`);
@@ -59,4 +56,34 @@ export async function fetchPokemonList(
     name: item.name,
     image: `${artworkBaseUrl}/${getIdFromUrl(item.url)}.png`,
   }));
+}
+
+interface PokemonDetailsResponse {
+  id?: unknown;
+  name?: unknown;
+}
+
+export async function fetchPokemonByName(
+  name: string,
+  signal: AbortSignal,
+): Promise<Pokemon | null> {
+  const { apiBaseUrl, artworkBaseUrl } = getConfig();
+  const response = await fetch(
+    `${apiBaseUrl}/pokemon/${encodeURIComponent(name)}`,
+    { signal },
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(
+      `Request failed: ${response.status} ${response.statusText}`,
+    );
+  }
+  const details = (await response.json()) as PokemonDetailsResponse;
+  if (typeof details.name !== 'string' || typeof details.id !== 'number') {
+    return null;
+  }
+  return {
+    name: details.name,
+    image: `${artworkBaseUrl}/${details.id}.png`,
+  };
 }
