@@ -1,5 +1,7 @@
 # Notes
 
+Demo (GitHub Pages): https://olga-smolianinova.github.io/claude-pokemons/
+
 ## Feature 1
 
 ### Prompt
