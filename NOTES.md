@@ -481,3 +481,130 @@ UI text stays in English, like the existing UI.
 - Натиснув Esc — вікно закрилося, фокус повернувся на картку.
 - Клікнув картку, потім × — вікно закрилося.
 - Клікнув картку, потім поза вікном — вікно закрилося; у консолі помилок немає.
+
+## Feature 5
+
+### Prompt
+
+Додай пагінацію.
+Готово коли є кнопка "Завантажити ще" англійською внизу сторінки. При кліку на неї, підвантажується ще 20 карток і додаються до існуючих. Коли карток для завантаження більше немає кнопка не відображається.
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+Якщо в консолі є помилки, наведи їх.
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 5» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Plan: "Load more" pagination
+
+##### Context
+
+The catalog loads one page of Pokémon (`GET /pokemon?limit=${VITE_PAGE_SIZE}`) and shows no way to see more.
+The user wants a "Load more" button at the bottom of the page.
+A click loads the next page and appends its cards to the existing ones.
+When there are no more Pokémon, the button is not shown.
+User choices:
+- Page size: `VITE_PAGE_SIZE` (same as the first page; I cannot read `.env`, the prompt says 20).
+- During a search the button is hidden. Loaded pages stay when the search is cleared.
+- Load error: cards stay, error text under the grid, the button stays and retries the same page.
+- While loading: the button is disabled and its text is "Loading…".
+No new dependencies.
+
+##### Steps
+
+0. **NOTES.md first.** Add at the end `## Feature 5` with `### Prompt` (prompt verbatim), `### Plan changes` (Ukrainian list of requested changes, or `None`), `### Plan` (this plan, headings shifted three levels down).
+
+1. **API** — `src/api/pokemon.ts`: change `fetchPokemonList(signal)` to `fetchPokemonList(offset, signal): Promise<{ pokemons: Pokemon[]; hasMore: boolean }>`.
+   - `GET ${apiBaseUrl}/pokemon?limit=${pageSize}&offset=${offset}`.
+   - Add `next: string | null` to `PokemonListResponse`; `hasMore = list.next !== null`.
+   - Error handling and image URL stay the same.
+
+2. **Hook** — `src/hooks/usePokemonList.ts`: return `{ state, loadMore }`.
+   - Success state gets `hasMore: boolean`, `loadingMore: boolean`, `loadMoreError: string | null`.
+   - New state `request = { offset: 0, attempt: 0 }`. The effect depends on `request`, keeps `AbortController` and ignores abort errors (as now).
+   - Offset 0 → result replaces data (first load, StrictMode-safe). Offset > 0 → result is appended; cards with a name already in the list are skipped.
+   - Next-page error → keep data, set `loadMoreError`, `loadingMore: false`. First-page error → `error` status (as now).
+   - `loadMore()` (event handler): does nothing unless `success && hasMore && !loadingMore`; sets `loadingMore: true`, `loadMoreError: null`; sets `request = { offset: data.length, attempt: attempt + 1 }` (retry uses the same offset).
+
+3. **Button** — new `src/components/LoadMoreButton.tsx`: props `loading`, `onClick`.
+   - `<button type="button" disabled={loading}>` with text "Load more" or "Loading…", `aria-busy` when loading.
+   - Same style as the Search button (`bg-red-600`, rounded, `cursor-pointer`), centered, `disabled:opacity-60 disabled:cursor-not-allowed`.
+
+4. **App** — `src/App.tsx`:
+   - `const { state: listState, loadMore } = usePokemonList()`; the rest of the state logic stays.
+   - Below the grid, only when `query === ''` and `listState.status === 'success'`:
+     - `loadMoreError` → `ErrorMessage` "Failed to load more Pokémon. Please try again." (reuse existing component).
+     - `hasMore` → `<LoadMoreButton loading={listState.loadingMore} onClick={loadMore} />`.
+   - Wrapper `mt-8 flex flex-col items-center gap-4`.
+
+UI text stays in English, like the existing UI.
+
+##### Verification
+
+1. `npm run lint` and `npm run build` → no errors.
+2. `npm run dev` in background.
+3. Browser (Claude in Chrome, new tab), screenshots:
+   - Page opens → 20 cards, "Load more" button at the bottom.
+   - Click "Load more" → 40 cards, first 20 unchanged, request `offset=20` in Network.
+   - Click again → 60 cards.
+   - Slow `fetch` in the tab (delay) → button shows "Loading…" and is disabled; restore `fetch`.
+   - Failing `fetch` for the next page → 60 cards stay, error text, button visible; restore `fetch`, click → page loads.
+   - Search `pikachu` → one card, no button; clear the field → all loaded cards and the button are back, no new list request.
+   - End of list: click the button by script until it disappears (about 65 real requests) → card count equals API `count`, button gone, no errors.
+   - Open a card from a loaded page (e.g. card 25) → modal works.
+   - Dark theme: button visible and readable.
+   - Read console; report all errors and warnings.
+4. Stop the dev server.
+5. Not planned to check: other browsers, mobile layout, slow real network.
+6. Report; no commit (only on request).
+
+##### Decisions not specified by user
+
+- End of list is detected by the API `next` field being `null`, not by counting.
+- Duplicate names are skipped when appending, so a shifted API list cannot break React keys.
+- The loaded list is kept in memory only; a page reload starts again from the first page.
+
+### Code review
+
+1. `src/hooks/usePokemonList.ts:55` — пагінація може застрягти на одній сторінці. Наступний `offset` береться з `data.length`, але покемони з іменами, які вже є у списку, відкидаються. Якщо API зсуне список і вся сторінка буде з дублікатів, `data.length` не зміниться, і кожен клік запитуватиме той самий `offset`. Рішення: виправити. Хук тепер зберігає `nextOffset` сервера (попередній `offset` + кількість отриманих покемонів). Якщо сторінка порожня, кнопка зникає.
+2. `src/components/LoadMoreButton.tsx:12` — кнопка «Load more» забирає фокус клавіатури. Під час завантаження вона отримує `disabled`, і фокус переходить на `<body>`. Після останньої сторінки кнопка зникає, і фокус знову губиться. Рішення: виправити. Під час завантаження кнопка має `aria-disabled` замість `disabled` і ігнорує кліки. Після останньої сторінки фокус переходить на першу нову картку, якщо перед кліком кнопка мала фокус з клавіатури.
+3. `src/components/ScrollToTopButton.tsx:22` — кнопка «Scroll to top» забирає фокус клавіатури: після прокрутки на верх вона зникає, і фокус переходить на `<body>`. Рішення: виправити. Після прокрутки фокус переходить на поле пошуку, якщо кнопка мала фокус з клавіатури.
+
+### After review
+
+- Виправити всі три знахідки code review.
+
+### Browser check
+
+- Відкрив http://localhost:5173 — 20 карток, внизу кнопка «Load more».
+- Клікнув «Load more» — 40 карток, перші 20 без змін, 21-ша картка Spearow, дублікатів немає.
+- Клікнув «Load more» скриптом — 60 карток, у Network `GET /pokemon?limit=20&offset=40` 200.
+- Змінив `fetch` у вкладці (затримка 4 с), клікнув «Load more» скриптом — кнопка «Loading…», `disabled`, `aria-busy="true"`, курсор `not-allowed`; потім завантажилось 80 карток.
+- Змінив `fetch` у вкладці (відповідь 500 для списку), клікнув «Load more» скриптом — 80 карток лишилися, «Failed to load more Pokémon. Please try again.», кнопка є.
+- Повернув `fetch`, клікнув «Load more» — запит `offset=80` 200, 100 карток, повідомлення про помилку зникло.
+- Клікнув у поле, ввів `pikachu`, натиснув Enter — одна картка Pikachu, кнопки «Load more» немає.
+- Очистив поле Ctrl+A і Backspace — 100 карток і кнопка повернулися, нового запиту списку немає.
+- Клікнув скриптом 25-ту картку (Pikachu, з другої сторінки) — модальне вікно «Pikachu», 6 рядків деталей; натиснув Esc — вікно закрилося.
+- Клікнув перемикач теми — темна тема, кнопка «Load more» видна і читається.
+- Клікав «Load more» скриптом, поки кнопка не зникла (63 кліки) — 1351 картка, усі різні, як `count` в API; останній запит `offset=1340`; кнопки немає, помилки немає.
+- Прочитав консоль — лише debug-повідомлення Vite і підказка React DevTools, помилок немає.
+- Після додавання плаваючого хедера і кнопки «Scroll to top» відкрив сторінку — кнопки «Scroll to top» немає.
+- Прокрутив сторінку скриптом вниз — хедер угорі екрана (`position: sticky`, `top: 0`), кнопка «Scroll to top» унизу справа.
+- Клікнув «Scroll to top» — сторінка вгорі (`scrollY = 0`), кнопка зникла.
+- Увімкнув темну тему скриптом, прокрутив сторінку, відкрив скриптом картку Metapod — модальне вікно над хедером і кнопкою, заголовок видно повністю.
+- Закрив вікно × скриптом і повернув світлу тему — вікно закрите, тема світла; у консолі помилок немає.
+- Після виправлень з code review змінив `fetch` у вкладці (сторінка `offset=20` один раз повертає перших 20 покемонів), сфокусував «Load more», натиснув Enter — 20 карток, дублікатів немає, фокус на кнопці.
+- Знову натиснув Enter — запит з `offset=40`, а не `offset=20`; 40 карток, усі різні, 21-ша картка Zubat.
+- Змінив `fetch` у вкладці (затримка 3 с), натиснув Enter — «Loading…», `aria-disabled="true"`, прозорість 0.6, фокус на кнопці.
+- Під час завантаження клікнув кнопку скриптом — клік проігноровано: 60 карток, а не 80; фокус на «Load more».
+- Змінив `fetch` у вкладці (`next: null`), натиснув Enter — 80 карток, кнопка зникла, фокус на першій новій картці Magnemite з червоною рамкою.
+- Сфокусував «Scroll to top» скриптом, натиснув Enter — сторінка вгорі (`scrollY = 0`), фокус у полі пошуку.
+- Прокрутив сторінку скриптом, клікнув «Scroll to top» мишею — сторінка вгорі, фокус на `body`, не в полі пошуку.
+- Прочитав консоль — лише debug-повідомлення Vite і підказка React DevTools, помилок немає.

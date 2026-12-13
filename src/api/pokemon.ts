@@ -30,6 +30,7 @@ export interface Pokemon {
 }
 
 interface PokemonListResponse {
+  next: string | null;
   results: { name: string; url: string }[];
 }
 
@@ -39,23 +40,33 @@ function getIdFromUrl(url: string): string {
   return id;
 }
 
+export interface PokemonPage {
+  pokemons: Pokemon[];
+  hasMore: boolean;
+}
+
 export async function fetchPokemonList(
+  offset: number,
   signal: AbortSignal,
-): Promise<Pokemon[]> {
+): Promise<PokemonPage> {
   const { apiBaseUrl, artworkBaseUrl, pageSize } = getConfig();
-  const response = await fetch(`${apiBaseUrl}/pokemon?limit=${pageSize}`, {
-    signal,
-  });
+  const response = await fetch(
+    `${apiBaseUrl}/pokemon?limit=${pageSize}&offset=${offset}`,
+    { signal },
+  );
   if (!response.ok) {
     throw new Error(
       `Request failed: ${response.status} ${response.statusText}`,
     );
   }
   const list = (await response.json()) as PokemonListResponse;
-  return list.results.map((item) => ({
-    name: item.name,
-    image: `${artworkBaseUrl}/${getIdFromUrl(item.url)}.png`,
-  }));
+  return {
+    pokemons: list.results.map((item) => ({
+      name: item.name,
+      image: `${artworkBaseUrl}/${getIdFromUrl(item.url)}.png`,
+    })),
+    hasMore: list.next !== null,
+  };
 }
 
 interface PokemonDetailsResponse {
