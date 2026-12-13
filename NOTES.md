@@ -341,3 +341,143 @@ None
 - Клікнув перемикач — світла тема, `localStorage.theme` = `light`.
 - Перезавантажив сторінку — тема залишилася світлою, 20 карток.
 - Прочитав консоль після останнього завантаження — лише debug-повідомлення Vite і підказка React DevTools, помилок немає.
+
+## Feature 4
+
+### Prompt
+
+Додай модальне вікно з докладнішими даними про покемона, яке відкривається при кліку на картку. Дані бери з документації API: https://pokeapi.co/v2. Вікно закривається кнопкою, клавішею Esc і кліком поза ним. У вікні немає undefined, null і порожніх полів. Якщо виникла помилка при запиті про деталі покемона або відкритті модального вікна виведи повідомлення про це.
+Готово, коли відкривається модальне вікно з повнем іменем покемона, є деталі про нього. Поки дані завантажуються, видно індикатор, при помилці завантаження - виведено  текст з повідомленням про це.
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 4» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Plan: Pokémon details modal
+
+##### Context
+
+The catalog shows cards with only an image and a name (`src/components/PokemonCard.tsx`).
+The user wants a modal with more details that opens on a card click.
+The modal closes by a button, by Esc and by a click outside it.
+The modal has no `undefined`, `null` or empty fields.
+If the details request fails, or the modal fails to open or render, the user sees an error message.
+Done when: the modal opens with the Pokémon name and details; a loader is visible while data loads; an error text is shown if loading fails.
+User choices: show basic info + species info; the title is the API name capitalized (same as the card); render errors inside the modal are caught by an error boundary.
+Data: PokeAPI (`VITE_API_BASE_URL`), docs https://pokeapi.co/docs/v2 (the link in the prompt, https://pokeapi.co/v2, does not exist).
+Stack: React 19 + React Compiler, Tailwind v4 with the `dark` class variant. No new dependencies.
+
+##### Steps
+
+0. **NOTES.md first.** Add at the end `## Feature 4` with `### Prompt` (prompt verbatim), `### Plan changes` (Ukrainian list of requested changes, or `None`), `### Plan` (this plan, headings shifted three levels down).
+
+1. **API** — `src/api/pokemon.ts`: add type `PokemonDetails` and `fetchPokemonDetails(name, signal)`.
+   - Reuse `getConfig()`. Throw on `!response.ok` with the same text as the other functions.
+   - `GET ${apiBaseUrl}/pokemon/${encodeURIComponent(name)}` → `id`, `name`, `types[].type.name`, `height` (dm), `weight` (hg), `abilities[].ability.name` + `is_hidden`, `species.url`.
+   - Then `GET species.url` (`/pokemon-species/{id}`) → `genera` (language `en`) → genus, `flavor_text_entries` (language `en`, last entry; replace `\f`, `\n` and extra spaces with one space) → description, `habitat?.name`, `color.name`.
+   - Image: `${artworkBaseUrl}/${id}.png` (same source as the card).
+   - Validate types at runtime (like `fetchPokemonByName`): keep only non-empty strings and finite positive numbers. A missing value becomes absent in the result, never `undefined`/`null` text.
+   - Return `{ name, image, number, types[], heightM?, weightKg?, abilities[], genus?, description?, habitat?, color? }`. Ability names: replace `-` with space, mark hidden ones as `(hidden)`.
+
+2. **Hook** — new `src/hooks/usePokemonDetails.ts`: `usePokemonDetails(name)`.
+   - Same pattern as `usePokemonList`: `useEffect` + `AbortController`, ignore abort errors.
+   - State: `loading` | `error` | `success` with `PokemonDetails`.
+   - The modal content is mounted with `key={name}`, so each open starts in `loading`.
+
+3. **Error boundary** — new `src/components/ErrorBoundary.tsx`: small class component (React 19 still needs a class for this) with a `fallback` prop; `getDerivedStateFromError` → show the fallback.
+
+4. **Error text** — `src/components/ErrorMessage.tsx`: add an optional `message` prop; the default stays "Failed to load Pokémon. Please try again later." (existing usages unchanged).
+
+5. **Modal** — new `src/components/PokemonModal.tsx`, native `<dialog>` (focus trap, Esc and top layer built in).
+   - Mounted only when a Pokémon is selected. In `useEffect`: `dialog.showModal()` inside `try/catch`; on failure call `onOpenError()`.
+   - Close: "×" button (`aria-label="Close"`) → `onClose`; Esc → `onCancel` with `preventDefault()` → `onClose`; click where `event.target === dialog` (the backdrop area; the content sits in an inner wrapper) → `onClose`.
+   - `aria-labelledby` → title `h2`: capitalized API name (reuse `capitalize`, exported from `PokemonCard.tsx`).
+   - Body inside `<ErrorBoundary fallback={<ErrorMessage message="Failed to show Pokémon details." />}>`:
+     - `loading` → `Loader`; `error` → `ErrorMessage` "Failed to load Pokémon details. Please try again later.";
+     - `success` → image, `#025`, type badges, then a `<dl>` built from a list of `{ label, value }` rows filtered to non-empty values: Height `0.4 m`, Weight `6 kg`, Abilities, Genus, Habitat, Color; description as a paragraph only if present.
+   - Style: `max-w-lg` centered, rounded, `bg-white dark:bg-slate-900`, `backdrop:bg-slate-950/60`, scrollable if taller than the screen.
+   - `src/index.css`: `body:has(dialog[open]) { overflow: hidden; }` so the page does not scroll under the modal.
+
+6. **Card** — `src/components/PokemonCard.tsx`: new prop `onSelect: () => void`.
+   - The name inside `h2` becomes a `<button type="button">` with a stretched `after:absolute after:inset-0` area, so the whole card is clickable and keyboard accessible; `article` gets `relative cursor-pointer`, focus ring on the card.
+
+7. **App** — `src/App.tsx`:
+   - `const [selected, setSelected] = useState<string | null>(null)` and `const [openError, setOpenError] = useState(false)`.
+   - `PokemonGrid` passes `onSelect` to each card (works for the catalog and the search result).
+   - Render `<PokemonModal key={selected} name={selected} onClose={() => setSelected(null)} onOpenError={...} />` when `selected` is set.
+   - On open failure: clear `selected`, show `ErrorMessage` "Failed to open Pokémon details." above the grid; hide it on the next card click.
+
+UI text stays in English, like the existing UI.
+
+##### Verification
+
+1. `npm run lint` and `npm run build` → no errors.
+2. `npm run dev` in background.
+3. Browser (Claude in Chrome, new tab), screenshot for each case:
+   - Click the Pikachu card → modal with title "Pikachu", image, `#025`, type, height, weight, abilities, genus, habitat, color, description.
+   - Check page text in the modal has no `undefined`, `null` or empty rows (JS check on `dialog` text and empty `dd`).
+   - Close by "×", by Esc, by a click outside → modal closed each time; a click inside the content does not close it.
+   - Open a Pokémon without habitat (e.g. search `rayquaza` or another with `habitat: null`; I check the API first) → no Habitat row.
+   - Request error: in the tab, wrap `fetch` to fail for `pokemon-species` → "Failed to load Pokémon details…" in the modal; restore `fetch`.
+   - Dark theme: modal is dark.
+   - Read console messages; report all errors and warnings.
+4. Stop the dev server.
+5. Not planned to check: the loader (likely too fast to capture; I try a screenshot right after the click); the render-error fallback and the `showModal()` failure (need a temporary code change).
+6. Report; no commit (only on request).
+
+##### Decisions not specified by user
+
+- 2 requests per open (`/pokemon/{name}` + its species URL); if either fails, the modal shows the error (no partial data).
+- Native `<dialog>` instead of a custom overlay: built-in Esc, focus handling and accessibility, no dependency.
+- Description: the last English flavor text (newest game).
+- Details are not cached: reopening the same Pokémon makes the requests again.
+- `showModal()` failure is shown as a message on the page, because the modal itself cannot be shown.
+
+### Code review
+
+1. `src/components/PokemonModal.tsx:80` — ефект відкриття не має cleanup. У StrictMode (dev) він запускається двічі, і `showModal()` викликається вдруге на вже відкритому вікні. У старих браузерах (наприклад, Safari до 16.4) це може кинути `InvalidStateError`: вікно закриється і з'явиться «Failed to open Pokémon details.». У поточному Chrome другий виклик нічого не робить. Рішення: виправити. Тепер `showModal()` викликається, тільки якщо `dialog.open` ще не `true`.
+2. `src/api/pokemon.ts:66` — спільний кеш `jsonCache` зберігає всі успішні відповіді (список, пошук, деталі) до перезавантаження сторінки, без ліміту. Це суперечить плану («Details are not cached»), а відповідь 200 з битими даними лишається в кеші. Рішення: відкотити зміни щодо кешування.
+
+### After review
+
+- Виправити першу знахідку code review (повторний `showModal()`).
+- Відкотити зміни щодо кешування: прибрано `jsonCache`, `HttpError` і `rejectOnAbort`; `fetchPokemonList` і `fetchPokemonByName` знову такі, як в останньому коміті; `fetchPokemonDetails` робить запити без кешу.
+
+### Browser check
+
+- Відкрив http://localhost:5173 — каталог у темній темі, поле пошуку, картки.
+- Клікнув у поле, ввів `pikachu`, натиснув Enter, клікнув картку Pikachu — модальне вікно «Pikachu»: картинка, `#025`, тип Electric, опис, Height, Weight, Abilities, Genus, Habitat, Color.
+- Перевірив текст вікна скриптом — немає `undefined`, `null` і порожніх рядків.
+- Клікнув усередині вікна — вікно залишилося відкритим.
+- Натиснув Esc — вікно закрилося.
+- Клікнув картку, потім × — вікно закрилося.
+- Клікнув картку, потім поза вікном — вікно закрилося.
+- Клікнув картку — вікно відкрите, прокрутка сторінки заблокована (`overflow: hidden`).
+- Потрійним кліком виділив текст у полі, ввів `piplup`, натиснув Enter, клікнув картку — вікно «Piplup» без рядка Habitat, без `undefined` і `null`.
+- Змінив `fetch` у вкладці (затримка 4 с), клікнув картку Piplup — у вікні спінер і «Loading Pokémon…».
+- Змінив `fetch` у вкладці (помилка для `pokemon-species`), клікнув картку — у вікні «Failed to load Pokémon details. Please try again later.»; потім повернув `fetch`.
+- Клікнув перемикач теми, очистив поле, клікнув картку Ivysaur — світле вікно з деталями; потім повернув темну тему.
+- Прочитав консоль — лише debug-повідомлення Vite і підказка React DevTools, помилок немає.
+- Відкрив сторінку, клікнув картку Ivysaur — у Network два `GET /pokemon/ivysaur` (перший `canceled`) і `GET /pokemon-species/2`.
+- Ввів `pikachu`, натиснув Enter, клікнув картку — `GET /pokemon/pikachu` для пошуку, ще два для вікна (один `canceled`) і `GET /pokemon-species/25`.
+- Після кешу для `/pokemon/{name}` (потім відкочено) клікнув картку Ivysaur — один `GET /pokemon/ivysaur` і один `GET /pokemon-species/2`, без `canceled`.
+- Закрив вікно і знову клікнув Ivysaur — нових запитів немає, дані показано.
+- Ввів `pikachu`, натиснув Enter, клікнув картку — один `GET /pokemon/pikachu` і один `GET /pokemon-species/25`.
+- Ввів `pika`, натиснув Enter — «No Pokémon found with the name "pika".», запит 404.
+- Змінив `fetch` у вкладці (одна помилка для `bulbasaur`), ввів `bulbasaur`, натиснув Enter — «Failed to load Pokémon. Please try again later.».
+- Знову натиснув Enter — новий `GET /pokemon/bulbasaur` 200, картка Bulbasaur; потім повернув `fetch`, у консолі помилок немає.
+- Після кешу для списку (потім відкочено) перезавантажив сторінку — один `GET /pokemon?limit=20` 200, без `canceled`, 20 карток.
+- Ввів `pikachu`, натиснув Enter, очистив поле Ctrl+A і Backspace — 20 карток, нового запиту списку немає, тільки `GET /pokemon/pikachu`; у консолі помилок немає.
+- Після додавання `cursor-pointer` відкрив сторінку, клікнув картку Ivysaur, прочитав `cursor` скриптом — у всіх 23 кнопок `pointer`.
+- Після виправлень з code review перезавантажив сторінку — два `GET /pokemon?limit=20`, перший `canceled`.
+- Клікнув картку Ivysaur — вікно відкрите як модальне, заголовок «Ivysaur», 6 рядків деталей, повідомлення про помилку відкриття немає; запити: два `GET /pokemon/ivysaur` (перший `canceled`) і `GET /pokemon-species/2`.
+- Натиснув Esc — вікно закрилося, фокус повернувся на картку.
+- Клікнув картку, потім × — вікно закрилося.
+- Клікнув картку, потім поза вікном — вікно закрилося; у консолі помилок немає.

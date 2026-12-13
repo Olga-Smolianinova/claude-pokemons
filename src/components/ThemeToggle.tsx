@@ -26,7 +26,7 @@ export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: () =>
       onClick={onToggle}
       aria-label={label}
       title={label}
-      className="rounded-full p-2 text-white transition hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      className="cursor-pointer rounded-full p-2 text-white transition hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
     >
       {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
     </button>

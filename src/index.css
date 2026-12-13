@@ -5,3 +5,7 @@
 html.dark {
   color-scheme: dark;
 }
+
+body:has(dialog[open]) {
+  overflow: hidden;
+}
